@@ -75,7 +75,7 @@
 const $=id=>document.getElementById(id);
 const STORE_KEY='plate_patrol_final_v2';
 let data=loadData(),stream=null,cameraTrack=null,nativeZoom=false,digitalZoom=1,ocrWorker=null,personModel=null,autoScanning=false,scanBusy=false,scanTimer=null,detectedSubjects=[],nearBoxes=[],lastPersonCheck=0;
-let gpsText='尚未取得',gpsWatch=null,pendingPlate='',pendingHits=0,lastSavedAt=new Map(),toastTimer;
+let gpsText='尚未取得',gpsWatch=null,activeSightPlate='',toastTimer;
 const MAX_RECORDS=40;
 function loadData(){try{let raw=localStorage.getItem(STORE_KEY)||localStorage.getItem('plate_patrol_final_v1');let x=raw?JSON.parse(raw):null;if(!x)x={records:JSON.parse(localStorage.getItem('patrol_records')||'[]'),blacklist:JSON.parse(localStorage.getItem('patrol_blacklist')||'[]')};return{records:Array.isArray(x.records)?x.records:[],blacklist:Array.isArray(x.blacklist)?x.blacklist:[],voice:!!x.voice,vibrate:x.vibrate!==false}}catch{return{records:[],blacklist:[],voice:false,vibrate:true}}}
 function persist(){try{localStorage.setItem(STORE_KEY,JSON.stringify(data));renderCounts();return true}catch{toast('手機儲存空間不足，請匯出備份後再試');return false}}
@@ -99,12 +99,12 @@ async function openCamera(){
   if(!ocrWorker){$('ocrStatus').textContent='正在載入車牌辨識…';ocrWorker=await Tesseract.createWorker('eng',1);await ocrWorker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',tessedit_pageseg_mode:'7'})}
   if(!window.cocoSsd)throw Error('人物偵測程式未載入，請連接網路重試');
   if(!personModel){$('personStatus').textContent='正在載入人物偵測…';personModel=await cocoSsd.load({base:'lite_mobilenet_v2'})}
-  autoScanning=true;pendingPlate='';pendingHits=0;lastPersonCheck=0;$('cameraStatus').textContent='車牌與車旁人物自動掃描中';$('personStatus').textContent='只偵測掃描車輛附近';$('ocrStatus').textContent='車牌辨識兩次後自動存下照片、時間與位置';$('livePlate').textContent='正在尋找車牌…';autoScanLoop()
+  autoScanning=true;activeSightPlate='';lastPersonCheck=0;$('cameraStatus').textContent='車牌與車旁人物自動掃描中';$('personStatus').textContent='只偵測掃描車輛附近';$('ocrStatus').textContent='辨識到車牌就立即存檔；車牌離開後再出現會再存、再通知';$('livePlate').textContent='正在尋找車牌…';autoScanLoop()
  }catch(e){autoScanning=false;$('cameraStatus').textContent='自動掃描未啟動';$('ocrStatus').textContent=e.message||'無法啟動自動辨識';$('ocrStatus').className='status warn';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('video').srcObject=null;$('video').classList.add('hide');$('cameraEmpty').classList.remove('hide');toast('請確認網路、HTTPS 網址與相機權限')}
 }
 function setupZoomControl(){const input=$('cameraZoom'),help=$('zoomHelp'),caps=cameraTrack?.getCapabilities?.()||{},z=caps.zoom;nativeZoom=!!z;if(z){input.min=String(Math.max(1,z.min||1));input.max=String(Math.min(5,z.max||3));input.step=String(z.step||.1);input.value=input.min;help.textContent='此手機支援相機變焦；拖動滑桿調整遠近'}else{input.min='1';input.max='3';input.step='.1';input.value='1';help.textContent='此相機未提供光學變焦；滑桿會放大畫面並同步縮小辨識範圍'}setZoom(input.value)}
 function setZoom(value){const input=$('cameraZoom'),v=Number(value)||1;digitalZoom=nativeZoom?1:v;$('zoomValue').textContent=v.toFixed(1)+'×';if(nativeZoom&&cameraTrack){cameraTrack.applyConstraints({advanced:[{zoom:v}]}).catch(()=>{nativeZoom=false;digitalZoom=v;$('zoomHelp').textContent='改用畫面放大；辨識範圍會隨放大縮小'})}const video=$('video');video.style.transform=nativeZoom?'':'scale('+digitalZoom+')';video.style.transformOrigin='center center';drawNearbyBoxes()}
-function closeCamera(){autoScanning=false;scanBusy=false;clearTimeout(scanTimer);scanTimer=null;if(gpsWatch!==null){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cameraTrack=null;nativeZoom=false;digitalZoom=1;$('video').style.transform='';$('video').srcObject=null;$('video').classList.add('hide');$('cameraEmpty').classList.remove('hide');$('cameraStatus').textContent='相機已關閉';$('personStatus').textContent='人物／狗偵測待機';$('livePlate').textContent='等待自動掃描';$('ocrStatus').textContent='按「開始自動掃描」後會自動辨識並存檔';$('ocrStatus').className='status';const c=$('detectionOverlay');c.getContext('2d').clearRect(0,0,c.width,c.height)}
+function closeCamera(){activeSightPlate='';autoScanning=false;scanBusy=false;clearTimeout(scanTimer);scanTimer=null;if(gpsWatch!==null){navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cameraTrack=null;nativeZoom=false;digitalZoom=1;$('video').style.transform='';$('video').srcObject=null;$('video').classList.add('hide');$('cameraEmpty').classList.remove('hide');$('cameraStatus').textContent='相機已關閉';$('personStatus').textContent='人物／狗偵測待機';$('livePlate').textContent='等待自動掃描';$('ocrStatus').textContent='辨識到車牌會立即存檔；離開後再出現會再存、再通知';$('ocrStatus').className='status';const c=$('detectionOverlay');c.getContext('2d').clearRect(0,0,c.width,c.height)}
 $('openCamera').addEventListener('click',openCamera);$('closeCamera').addEventListener('click',closeCamera);
  $('cameraZoom').addEventListener('input',e=>setZoom(e.target.value));
 function scannerSourceRect(){
@@ -138,8 +138,8 @@ function autoSavePlate(plate,confidence){
 async function autoScanLoop(){
  if(!autoScanning||scanBusy||!stream)return;scanBusy=true;
  try{const crop=scannerCrop();if(!crop)throw Error('相機畫面尚未準備好');if(Date.now()-lastPersonCheck>2500){await detectNearCar();lastPersonCheck=Date.now()}const result=await readCandidate(crop);if(!autoScanning)return;
-  if(!result){pendingPlate='';pendingHits=0;$('livePlate').textContent='正在尋找車牌…';$('ocrStatus').textContent='讓車牌清楚入鏡，程式會自動辨識';$('ocrStatus').className='status'}
-  else{const p=result.plate;$('livePlate').textContent=p;if(p===pendingPlate)pendingHits++;else{pendingPlate=p;pendingHits=1}$('ocrStatus').textContent='偵測到 '+p+'，正在再次確認 '+Math.min(pendingHits,2)+'/2';if(pendingHits>=2){const recent=data.records.find(r=>clean(r.plate)===clean(p)),last=lastSavedAt.get(clean(p))||((recent&&Date.now()-new Date(recent.time).getTime()<45000)?Date.now():0);if(Date.now()-last>45000)autoSavePlate(p,result.confidence);else $('ocrStatus').textContent=p+' 已存過，避免同一畫面重複存檔';pendingHits=0;pendingPlate=''}}
+  if(!result){activeSightPlate='';$('livePlate').textContent='正在尋找車牌…';$('ocrStatus').textContent='持續掃描；再次看到車牌會立即存檔';$('ocrStatus').className='status'}
+  else{const p=result.plate;$('livePlate').textContent=p;if(p!==activeSightPlate){activeSightPlate=p;autoSavePlate(p,result.confidence);$('ocrStatus').textContent='已立即存下 '+p+'；車牌離開畫面後再次出現會再通知'}else{$('ocrStatus').textContent='車牌 '+p+' 仍在畫面中，已避免重複存檔'}}
  }catch(e){$('ocrStatus').textContent='自動辨識暫停：'+(e.message||'請重試');$('ocrStatus').className='status warn'}finally{scanBusy=false;if(autoScanning)scanTimer=setTimeout(autoScanLoop,900)}
 }
 function alertPlate(p,msg){$('alertMessage').textContent='⚠ '+msg+'：'+p;$('alertMessage').className='status bad';if(data.vibrate&&navigator.vibrate)navigator.vibrate([250,120,250])}
@@ -165,3 +165,5 @@ renderCounts();renderPlates();renderBlacklist();
 </script>
 </body>
 </html>
+
+
