@@ -156,3 +156,17 @@ renderCounts();renderPlates();renderBlacklist();
 
 
 
+
+<script>
+(()=>{
+const nativeTimeout=window.setTimeout.bind(window);
+window.setTimeout=(fn,delay,...args)=>nativeTimeout(fn,fn===autoScanLoop?0:delay,...args);
+scannerCrop=function(){const v=$('video'),r=scannerSourceRect();if(!r)return null;const s=Math.min(1,1100/r.w),c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.w*s));c.height=Math.max(1,Math.round(r.h*s));const x=c.getContext('2d',{willReadFrequently:true});x.filter='grayscale(1) contrast(1.25)';x.drawImage(v,r.x,r.y,r.w,r.h,0,0,c.width,c.height);x.filter='none';return c};
+savePhoto=function(){const v=$('video'),r=scannerSourceRect();if(!v.videoWidth||!r)return'';const s=Math.min(1,900/r.w),c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.w*s));c.height=Math.max(1,Math.round(r.h*s));c.getContext('2d').drawImage(v,r.x,r.y,r.w,r.h,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.48)};
+const actions=document.querySelector('#page-scan .actions'),shot=document.createElement('button');shot.className='action green';shot.innerHTML='▣<span>手動截圖存檔</span>';actions.appendChild(shot);
+shot.onclick=()=>{const v=$('video');if(!autoScanning||!v.videoWidth){toast('請先開始自動掃描');return}const photo=savePhoto();if(!photo){toast('相機畫面尚未準備好');return}const entry={id:Date.now()+Math.random(),plate:'',time:new Date().toISOString(),gps:gpsText,note:'手動截圖',photo,duplicate:false,isBlack:false,confidence:0,automatic:false,manualShot:true};const old=data.records;data.records=[entry,...old].slice(0,MAX_RECORDS);if(persist()){renderPlates();toast('手動截圖已存檔；可在明細更正車牌')}else data.records=old};
+const originalRender=renderPlates;renderPlates=function(){originalRender();const rows=groupRecords().get('')||[];if(!rows.some(r=>r.manualShot))return;const card=[...$('plateList').querySelectorAll('.plate-card')].find(x=>!x.querySelector('.plate-number').textContent);if(card){card.querySelector('.plate-number').textContent='手動截圖（待補車牌）';card.querySelector('.badge').textContent='手動截圖 · '+rows.length+' 筆'}};
+const originalDetail=showDetail;showDetail=function(key){originalDetail(key);const rows=groupRecords().get(key)||[];if(key===''&&rows.some(r=>r.manualShot))$('detailPlate').textContent='手動截圖（待補車牌）'};
+renderPlates();
+})();
+</script>
