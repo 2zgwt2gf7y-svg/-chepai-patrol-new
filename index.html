@@ -37,7 +37,7 @@
       <div class="metadata"><div class="meta"><small>拍攝時間</small><strong id="clock">--</strong></div><div class="meta"><small>GPS 位置</small><strong id="gps">尚未取得</strong></div></div>
       <label class="label" for="livePlate">即時辨識車牌</label>
       <div class="input plate-input" id="livePlate">等待自動掃描</div>
-      <div class="status" id="ocrStatus">按一次開始後，會自動辨識並存下照片與車牌</div>
+      <div class="status" id="ocrStatus">按「開始自動掃描」後，看到車牌就立刻存檔；離開再出現會再通知</div>
       <div class="actions">
         <button class="action blue" id="openCamera">◎<span>開始自動掃描</span></button>
         <button class="action orange" id="closeCamera">Ⅱ<span>暫停掃描</span></button>
@@ -165,5 +165,6 @@ renderCounts();renderPlates();renderBlacklist();
 </script>
 </body>
 </html>
+
 
 
